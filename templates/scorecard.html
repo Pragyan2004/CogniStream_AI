@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Scorecard - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 py-12">
+    <a href="{{ url_for('skill_check') }}" class="text-indigo-600 font-bold print:hidden">&larr; Skill Check</a>
+    <h1 class="text-3xl font-extrabold mt-4">{{ item.subject }}</h1>
+    <p class="text-slate-500 mb-8">{{ item.level }} level &middot; {{ item.created_at.strftime('%b %d, %Y') }}</p>
+
+    {% if item.score is not none %}
+    <section id="scorecard" class="bg-white rounded-3xl p-8 shadow-xl mb-8">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <p class="text-5xl font-extrabold text-indigo-600">{{ item.score }}%</p>
+                <p class="font-bold">{{ 'Excellent' if item.score >= 85 else 'Good' if item.score >= 65 else 'Developing' if item.score >= 40 else 'Needs work' }}</p>
+            </div>
+            <button onclick="window.print()" class="px-4 py-2 rounded-lg border print:hidden">Save as PDF</button>
+        </div>
+        <div class="grid sm:grid-cols-3 gap-4 mt-6">
+            {% for title, key in [('Strengths', 'strengths'), ('Gaps', 'gaps'), ('Next steps', 'next_steps')] %}
+            <div class="bg-slate-50 rounded-2xl p-4">
+                <p class="font-bold mb-2">{{ title }}</p>
+                <ul class="list-disc pl-4 text-sm space-y-1">{% for line in item.report[key] %}<li>{{ line }}</li>{% else %}<li>None noted</li>{% endfor %}</ul>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <form method="POST" class="space-y-6 busy-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for q in item.questions %}
+        <div class="bg-white rounded-2xl p-6 shadow">
+            <div class="flex justify-between gap-4">
+                <p class="font-bold">{{ loop.index }}. {{ q.question }}</p>
+                {% if item.score is not none %}<span class="font-extrabold text-indigo-600 shrink-0">{{ item.report.marks[loop.index0].score }}/10</span>{% endif %}
+            </div>
+            {% if item.score is none %}
+            <textarea name="a{{ loop.index0 }}" rows="4" maxlength="{{ max_length }}" aria-label="Answer {{ loop.index }}"
+                class="w-full mt-3 p-3 bg-slate-50 border border-slate-200 rounded-xl">{{ typed[loop.index0] if typed else '' }}</textarea>
+            {% else %}
+            <p class="mt-3 text-slate-600 whitespace-pre-wrap">{{ item.answers[loop.index0] or '(no answer)' }}</p>
+            <p class="mt-3 text-sm bg-indigo-50 rounded-xl p-3">{{ item.report.marks[loop.index0].feedback }}</p>
+            <p class="mt-2 text-sm text-slate-500"><strong>A strong answer covers:</strong> {{ q.key_points }}</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% if item.score is none %}
+        <button type="submit" class="w-full btn-primary text-white font-bold py-4 rounded-xl">Get my scorecard</button>
+        {% endif %}
+    </form>
+</div>
+{% endblock %}

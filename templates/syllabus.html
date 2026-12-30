@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}{{ course.title }} Syllabus - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 py-12">
+    <div class="flex gap-3 mb-6 print:hidden">
+        <a href="{{ url_for('course_detail', course_id=course_id) }}" class="px-4 py-2 rounded-lg border">Back to course</a>
+        <button onclick="window.print()" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-bold">Save as PDF</button>
+    </div>
+    <h1 class="text-3xl font-extrabold">{{ course.title }}</h1>
+    <p class="text-slate-500 mt-2">{{ course.description }} {{ course.level }} level, {{ course.duration }}.</p>
+    <ol class="mt-8 space-y-4">
+        {% for module in course.modules %}
+        <li class="bg-white rounded-2xl p-5 shadow">
+            <p class="font-bold">{{ loop.index }}. {{ module.title }} <span class="text-slate-400 font-normal">({{ module.duration }})</span></p>
+            <p class="text-sm text-slate-600 break-all">Video: https://www.youtube.com/watch?v={{ module.video_id }}</p>
+            <p class="text-sm text-slate-600 break-all">Reading: {{ module.external_url }}</p>
+        </li>
+        {% endfor %}
+    </ol>
+</div>
+<style>@media print { nav, footer { display: none !important; } }</style>
+{% endblock %}

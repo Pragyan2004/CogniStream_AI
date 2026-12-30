@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Sign up - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="py-20 px-4">
+    <div class="max-w-md mx-auto bg-white p-10 rounded-3xl shadow-xl border border-slate-100">
+        <h1 class="text-3xl font-extrabold text-center mb-8">Sign up</h1>
+        <form method="POST" action="{{ url_for('register', next=request.args.get('next')) }}" class="space-y-6">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="block">
+                <span class="text-sm font-bold text-slate-700">Username</span>
+                <input type="text" name="username" required minlength="3" maxlength="80" autocomplete="username"
+                    class="mt-2 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+            </label>
+            <label class="block">
+                <span class="text-sm font-bold text-slate-700">Email</span>
+                <input type="email" name="email" required maxlength="120" autocomplete="email"
+                    class="mt-2 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+            </label>
+            <label class="block">
+                <span class="text-sm font-bold text-slate-700">Password (8+ characters, with a letter and a number)</span>
+                <input type="password" name="password" required minlength="8" autocomplete="new-password"
+                    class="mt-2 w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+            </label>
+            <button type="submit" class="w-full btn-primary text-white font-bold py-4 rounded-xl">Create account</button>
+        </form>
+        <p class="text-center text-sm text-slate-500 mt-6">Already have an account?
+            <a href="{{ url_for('login', next=request.args.get('next')) }}" class="text-indigo-600 font-semibold">Log in</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

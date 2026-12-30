@@ -4,8 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
     <title>{% block title %}CogniStream AI{% endblock %}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,7 +21,7 @@
             --primary-dark: #4338CA;
             --secondary: #10B981;
             --accent: #F59E0B;
-            --bg-glass: rgba(255, 255, 255, 0.8);
+            --bg-glass: rgba(255, 255, 255, 0.97);
             --bg-glass-dark: rgba(15, 23, 42, 0.8);
         }
 
@@ -38,8 +39,6 @@
 
         .glass {
             background: var(--bg-glass);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
             border: 1px solid rgba(255, 255, 255, 0.2);
         }
 
@@ -79,6 +78,8 @@
             width: 100%;
         }
     </style>
+    <!-- Built from static/css/input.css: run "npm run build:css" after adding new classes -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.css') }}">
 </head>
 
 <body class="bg-slate-50 min-h-screen text-slate-900">
@@ -96,7 +97,7 @@
                     </a>
                 </div>
 
-                <div class="hidden md:flex items-center space-x-8">
+                <div class="hidden xl:flex items-center space-x-6">
                     <a href="{{ url_for('index') }}"
                         class="nav-link text-slate-600 font-medium hover:text-indigo-600 transition">Home</a>
                     <a href="{{ url_for('courses') }}"
@@ -109,16 +110,28 @@
                         class="nav-link text-slate-600 font-medium hover:text-indigo-600 transition">About</a>
                     <a href="{{ url_for('contact') }}"
                         class="nav-link text-slate-600 font-medium hover:text-indigo-600 transition">Contact</a>
+                    {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('resume_builder') }}" class="text-slate-600 font-medium hover:text-indigo-600">Resume</a>
+                    <a href="{{ url_for('skill_check') }}" class="text-slate-600 font-medium hover:text-indigo-600 whitespace-nowrap">Skill Check</a>
+                    <a href="{{ url_for('profile') }}" class="text-slate-600 font-medium hover:text-indigo-600">Profile</a>
+                    <form action="{{ url_for('logout') }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-slate-600 font-medium hover:text-indigo-600">Log out</button>
+                    </form>
+                    {% else %}
+                    <a href="{{ url_for('login') }}" class="text-slate-600 font-medium hover:text-indigo-600">Log in</a>
+                    <a href="{{ url_for('register') }}" class="btn-primary text-white font-bold px-4 py-2 rounded-lg">Sign up</a>
+                    {% endif %}
                 </div>
 
                 <!-- Mobile menu button -->
-                <button class="md:hidden text-slate-600 focus:outline-none" onclick="toggleMobileMenu()">
+                <button class="xl:hidden text-slate-600 focus:outline-none" onclick="toggleMobileMenu()">
                     <i class="fas fa-bars-staggered text-2xl" id="menuIcon"></i>
                 </button>
             </div>
 
             <!-- Mobile Menu -->
-            <div id="mobileMenu" class="hidden md:hidden pb-6 animate-fade-in">
+            <div id="mobileMenu" class="hidden xl:hidden pb-6 animate-fade-in">
                 <div class="flex flex-col space-y-4 pt-2">
                     <a href="{{ url_for('index') }}"
                         class="text-slate-600 font-medium hover:text-indigo-600 px-2 py-1">Home</a>
@@ -132,6 +145,18 @@
                         class="text-slate-600 font-medium hover:text-indigo-600 px-2 py-1">About</a>
                     <a href="{{ url_for('contact') }}"
                         class="text-slate-600 font-medium hover:text-indigo-600 px-2 py-1">Contact</a>
+                    {% if current_user.is_authenticated %}
+                    <a href="{{ url_for('resume_builder') }}" class="text-slate-600 font-medium hover:text-indigo-600">Resume</a>
+                    <a href="{{ url_for('skill_check') }}" class="text-slate-600 font-medium hover:text-indigo-600 whitespace-nowrap">Skill Check</a>
+                    <a href="{{ url_for('profile') }}" class="text-slate-600 font-medium hover:text-indigo-600">Profile</a>
+                    <form action="{{ url_for('logout') }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="text-slate-600 font-medium hover:text-indigo-600">Log out</button>
+                    </form>
+                    {% else %}
+                    <a href="{{ url_for('login') }}" class="text-slate-600 font-medium hover:text-indigo-600">Log in</a>
+                    <a href="{{ url_for('register') }}" class="btn-primary text-white font-bold px-4 py-2 rounded-lg">Sign up</a>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -174,18 +199,18 @@
                         starts here.
                     </p>
                     <div class="flex space-x-5">
-                        <a href="{{ social_links.twitter }}" target="_blank"
+                        {% if social_links.twitter %}<a href="{{ social_links.twitter }}" target="_blank"
                             class="text-slate-400 hover:text-white transition-colors duration-300 text-lg"><i
-                                class="fab fa-twitter"></i></a>
-                        <a href="{{ social_links.github }}" target="_blank"
+                                class="fab fa-twitter"></i></a>{% endif %}
+                        {% if social_links.github %}<a href="{{ social_links.github }}" target="_blank"
                             class="text-slate-400 hover:text-white transition-colors duration-300 text-lg"><i
-                                class="fab fa-github"></i></a>
-                        <a href="{{ social_links.discord }}" target="_blank"
+                                class="fab fa-github"></i></a>{% endif %}
+                        {% if social_links.discord %}<a href="{{ social_links.discord }}" target="_blank"
                             class="text-slate-400 hover:text-white transition-colors duration-300 text-lg"><i
-                                class="fab fa-discord"></i></a>
-                        <a href="{{ social_links.linkedin }}" target="_blank"
+                                class="fab fa-discord"></i></a>{% endif %}
+                        {% if social_links.linkedin %}<a href="{{ social_links.linkedin }}" target="_blank"
                             class="text-slate-400 hover:text-white transition-colors duration-300 text-lg"><i
-                                class="fab fa-linkedin"></i></a>
+                                class="fab fa-linkedin"></i></a>{% endif %}
                     </div>
                 </div>
 
@@ -219,8 +244,9 @@
                 <div>
                     <h4 class="text-white font-bold text-lg mb-6">Newsletter</h4>
                     <p class="text-slate-400 mb-4">Stay updated with the latest AI trends in education.</p>
-                    <form class="flex flex-col space-y-3">
-                        <input type="email" placeholder="Enter your email"
+                    <form action="{{ url_for('subscribe') }}" method="POST" class="flex flex-col space-y-3">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="email" name="email" maxlength="120" required placeholder="Enter your email"
                             class="bg-slate-800 border-none rounded-lg px-4 py-3 focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500">
                         <button type="submit"
                             class="btn-primary text-white font-bold py-3 px-4 rounded-lg">Subscribe</button>

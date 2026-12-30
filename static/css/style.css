@@ -100,7 +100,6 @@ body {
 /* Modern Utilities */
 .glass-effect {
     background: rgba(255, 255, 255, 0.7);
-    backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -135,4 +134,35 @@ body {
 .course-card:hover {
     border-color: var(--primary);
     box-shadow: 0 10px 15px -3px var(--primary-glow);
+}
+
+/* Code blocks keep their own colours, and inline code shows no extra backticks. */
+.prose pre code {
+    background: transparent;
+    color: inherit;
+    padding: 0;
+}
+
+.prose code::before,
+.prose code::after {
+    content: none;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Roadmaps contain wide tables: let them scroll instead of stretching the page. */
+.prose table {
+    display: block;
+    overflow-x: auto;
 }

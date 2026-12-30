@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}Inbox - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 py-12">
+    <h1 class="text-3xl font-extrabold mb-6">Contact messages</h1>
+    {% for item in messages %}
+    <div class="bg-white rounded-xl shadow p-4 mb-3">
+        <p class="font-bold">{{ item.name }} &middot; <a class="text-indigo-600" href="mailto:{{ item.email }}">{{ item.email }}</a></p>
+        <p class="text-sm text-slate-500">{{ item.subject }} &middot; {{ item.created_at.strftime('%b %d, %Y %H:%M') }} UTC</p>
+        <p class="mt-2 whitespace-pre-wrap">{{ item.message }}</p>
+    </div>
+    {% else %}
+    <p class="text-slate-500">No messages yet.</p>
+    {% endfor %}
+    <h2 class="text-2xl font-extrabold mt-10 mb-4">Newsletter subscribers ({{ subscribers|length }})</h2>
+    {% for item in subscribers %}<p>{{ item.email }}</p>{% else %}<p class="text-slate-500">No subscribers yet.</p>{% endfor %}
+</div>
+{% endblock %}

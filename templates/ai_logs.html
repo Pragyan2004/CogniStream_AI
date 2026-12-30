@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}AI Logs - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 py-12">
+    <h1 class="text-3xl font-extrabold">AI Logs &amp; Scores</h1>
+    <p class="text-slate-500 mb-6">{{ 'All users' if admin else 'Your own requests' }}. Langfuse tracing is {{ 'on' if langfuse else 'off' }}.</p>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        {% for label, value in [('Model calls', stats[0]), ('Failed calls', stats[1]), ('Average time', '%.1f s' % ((stats[2] or 0) / 1000)), ('Tokens in / out', '%d / %d' % (stats[3] or 0, stats[4] or 0))] %}
+        <div class="bg-white rounded-xl p-4 shadow"><p class="text-2xl font-bold">{{ value }}</p><p class="text-slate-500">{{ label }}</p></div>
+        {% endfor %}
+    </div>
+    <div class="flex flex-wrap gap-4 mb-8">
+        {% for name, value in averages %}
+        <span class="px-4 py-2 rounded-full bg-indigo-50 font-bold text-indigo-700">{{ name|title }}: {{ '%d' % (value * 100) }}%</span>
+        {% else %}
+        <span class="text-slate-500">No evaluation scores yet.</span>
+        {% endfor %}
+    </div>
+    <div class="space-y-3">
+        {% for log in page.items %}
+        <details class="bg-white rounded-xl shadow p-4">
+            <summary class="cursor-pointer">
+                <span class="font-bold">{{ log.feature }}{% if log.step %} / {{ log.step }}{% endif %}</span>
+                <span class="text-slate-500 text-sm">{{ log.created_at.strftime('%b %d %H:%M') }} UTC &middot; {{ log.model }} &middot; {{ log.latency_ms }} ms</span>
+                {% if log.error %}<span class="text-red-600 font-bold text-sm">failed</span>{% endif %}
+            </summary>
+            {% for item in scores.get(log.trace_id, []) %}
+            <p class="text-sm text-indigo-700 mt-2">{{ item.name }}: {{ '%d' % (item.score * 100) }}%{% if loop.last %} &middot; {{ item.comment }}{% endif %}</p>
+            {% endfor %}
+            {% for label, text in [('Prompt', log.prompt), ('Response', log.response), ('Error', log.error)] if text %}
+            <p class="font-bold text-sm mt-3">{{ label }}</p>
+            <pre class="text-xs whitespace-pre-wrap bg-slate-50 rounded-lg p-3 max-h-80 overflow-auto">{{ text }}</pre>
+            {% endfor %}
+        </details>
+        {% else %}
+        <p class="text-slate-500">No AI requests yet.</p>
+        {% endfor %}
+    </div>
+    <div class="flex justify-center gap-4 mt-6">
+        {% if page.has_prev %}<a href="{{ url_for('ai_logs', page=page.prev_num) }}" class="px-3 py-2 bg-gray-100 rounded-lg">Newer</a>{% endif %}
+        {% if page.has_next %}<a href="{{ url_for('ai_logs', page=page.next_num) }}" class="px-3 py-2 bg-gray-100 rounded-lg">Older</a>{% endif %}
+    </div>
+</div>
+{% endblock %}

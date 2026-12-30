@@ -65,19 +65,18 @@
                 <h2 class="text-4xl font-extrabold text-slate-900">Join the AI Learning <span
                         class="text-indigo-600">Community</span></h2>
                 <p class="text-lg text-slate-600 leading-relaxed">
-                    Don't learn alone. Connect with thousands of students, researchers, and hobbyists on our official
-                    Discord and GitHub communities. Share roadmaps, ask questions, and collaborate on projects.
+                    Don't learn alone. Follow the project on GitHub. Share roadmaps, ask questions, and collaborate on projects.
                 </p>
                 <div class="flex flex-col sm:flex-row gap-4">
-                    <a href="{{ social_links.discord }}" target="_blank"
+                    {% if social_links.discord %}<a href="{{ social_links.discord }}" target="_blank"
                         class="bg-[#5865F2] text-white px-8 py-4 rounded-2xl font-bold flex items-center justify-center space-x-3 hover:bg-slate-900 transition-colors shadow-lg shadow-indigo-200">
                         <i class="fab fa-discord"></i>
                         <span>Join Discord</span>
-                    </a>
+                    </a>{% endif %}
                     <a href="{{ social_links.github }}" target="_blank"
                         class="bg-slate-900 text-white px-8 py-4 rounded-2xl font-bold flex items-center justify-center space-x-3 hover:bg-indigo-600 transition-colors shadow-lg shadow-slate-200">
                         <i class="fab fa-github"></i>
-                        <span>Fork on GitHub</span>
+                        <span>View on GitHub</span>
                     </a>
                 </div>
             </div>

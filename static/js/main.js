@@ -2,52 +2,23 @@
 
 // Initialize tooltips
 document.addEventListener('DOMContentLoaded', function() {
-    // Save response functionality
-    const saveButtons = document.querySelectorAll('.save-response');
-    saveButtons.forEach(button => {
-        button.addEventListener('click', async function() {
-            const responseId = this.dataset.id;
-            try {
-                const response = await fetch('/save_response', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        response_id: responseId
-                    })
-                });
-                
-                if (response.ok) {
-                    this.innerHTML = '<i class="fas fa-check"></i> Saved';
-                    this.classList.add('bg-green-600');
-                }
-            } catch (error) {
-                console.error('Error saving response:', error);
-            }
-        });
+    // Copy buttons on code blocks, including ones added later (tutor replies, saved plans)
+    addCopyButtons(document);
+    new MutationObserver(() => addCopyButtons(document)).observe(document.body, { childList: true, subtree: true });
+
+    // Escape closes whichever popup the page has
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        if (typeof closeVideo === 'function') closeVideo();
+        if (typeof closeModal === 'function') closeModal();
     });
 
-    // Copy code blocks
-    document.querySelectorAll('pre code').forEach(codeBlock => {
-        const button = document.createElement('button');
-        button.className = 'copy-code absolute top-2 right-2 bg-gray-700 text-white px-2 py-1 rounded text-sm';
-        button.innerHTML = '<i class="fas fa-copy"></i>';
-        button.title = 'Copy code';
-        
-        const pre = codeBlock.parentElement;
-        pre.style.position = 'relative';
-        pre.appendChild(button);
-        
-        button.addEventListener('click', function() {
-            navigator.clipboard.writeText(codeBlock.textContent).then(() => {
-                this.innerHTML = '<i class="fas fa-check"></i>';
-                setTimeout(() => {
-                    this.innerHTML = '<i class="fas fa-copy"></i>';
-                }, 2000);
-            });
-        });
-    });
+    // AI forms take a few seconds, so block double clicks
+    document.querySelectorAll('.busy-form').forEach(form => form.addEventListener('submit', () => {
+        const button = form.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'The AI is working...';
+    }));
 
     // Auto-expand textareas
     document.querySelectorAll('textarea').forEach(textarea => {
@@ -58,19 +29,22 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
-// Theme toggle (optional)
-function toggleTheme() {
-    const html = document.documentElement;
-    if (html.classList.contains('dark')) {
-        html.classList.remove('dark');
-        localStorage.setItem('theme', 'light');
-    } else {
-        html.classList.add('dark');
-        localStorage.setItem('theme', 'dark');
-    }
-}
-
-// Check saved theme
-if (localStorage.getItem('theme') === 'dark') {
-    document.documentElement.classList.add('dark');
+function addCopyButtons(root) {
+    root.querySelectorAll('pre:not([data-copy]) > code').forEach(codeBlock => {
+        const pre = codeBlock.parentElement;
+        pre.dataset.copy = 'true';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'copy-code absolute top-2 right-2 bg-gray-700 text-white px-2 py-1 rounded text-sm';
+        button.innerHTML = '<i class="fas fa-copy"></i>';
+        button.title = 'Copy code';
+        pre.style.position = 'relative';
+        pre.appendChild(button);
+        button.addEventListener('click', () => {
+            navigator.clipboard.writeText(codeBlock.textContent).then(() => {
+                button.innerHTML = '<i class="fas fa-check"></i>';
+                setTimeout(() => { button.innerHTML = '<i class="fas fa-copy"></i>'; }, 2000);
+            });
+        });
+    });
 }

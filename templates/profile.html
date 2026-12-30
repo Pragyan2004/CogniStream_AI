@@ -13,9 +13,6 @@
                     class="w-32 h-32 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white text-4xl font-bold mb-4">
                     {{ current_user.username[0].upper() if current_user.username else 'U' }}
                 </div>
-                <button class="text-blue-600 hover:text-blue-800 text-sm">
-                    <i class="fas fa-camera mr-1"></i> Change Photo
-                </button>
             </div>
 
             <!-- User Info -->
@@ -29,30 +26,21 @@
                             Member since {{ current_user.created_at.strftime('%B %d, %Y') }}
                         </p>
                     </div>
-                    <button class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
-                        <i class="fas fa-edit mr-2"></i> Edit Profile
-                    </button>
                 </div>
 
                 <!-- Stats -->
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="bg-blue-50 p-4 rounded-lg">
-                        <div class="text-2xl font-bold text-blue-600 mb-1">
-                            {{ saved_responses|length }}
-                        </div>
-                        <div class="text-gray-600">Saved Plans</div>
+                        <div class="text-2xl font-bold text-blue-600 mb-1">{{ topic_count }}</div>
+                        <div class="text-gray-600">Topics Explored</div>
                     </div>
                     <div class="bg-green-50 p-4 rounded-lg">
-                        <div class="text-2xl font-bold text-green-600 mb-1">3</div>
-                        <div class="text-gray-600">Active Courses</div>
+                        <div class="text-2xl font-bold text-green-600 mb-1">{{ progress|length }}</div>
+                        <div class="text-gray-600">Courses Started</div>
                     </div>
                     <div class="bg-purple-50 p-4 rounded-lg">
-                        <div class="text-2xl font-bold text-purple-600 mb-1">42</div>
-                        <div class="text-gray-600">Learning Hours</div>
-                    </div>
-                    <div class="bg-yellow-50 p-4 rounded-lg">
-                        <div class="text-2xl font-bold text-yellow-600 mb-1">A</div>
-                        <div class="text-gray-600">Learning Level</div>
+                        <div class="text-2xl font-bold text-purple-600 mb-1">{{ modules_done }}</div>
+                        <div class="text-gray-600">Modules Completed</div>
                     </div>
                 </div>
             </div>
@@ -65,19 +53,12 @@
             <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
                 <div class="flex justify-between items-center mb-6">
                     <h2 class="text-2xl font-bold text-gray-800">Saved Learning Plans</h2>
-                    <div class="flex gap-2">
-                        <select class="p-2 border border-gray-300 rounded-lg">
-                            <option>All Topics</option>
-                            <option>Recent</option>
-                            <option>Most Viewed</option>
-                        </select>
-                    </div>
                 </div>
 
-                {% if saved_responses %}
+                {% if page.items %}
                 <div class="space-y-4">
-                    {% for response in saved_responses %}
-                    <div class="border border-gray-200 rounded-lg p-4 hover:border-blue-500 transition">
+                    {% for response in page.items %}
+                    <div class="saved-card border border-gray-200 rounded-lg p-4 hover:border-blue-500 transition">
                         <div class="flex justify-between items-start mb-2">
                             <div>
                                 <h3 class="font-bold text-gray-800">{{ response.topic }}</h3>
@@ -118,134 +99,49 @@
                 {% endif %}
 
                 <!-- Pagination -->
-                {% if saved_responses|length > 5 %}
-                <div class="mt-6 flex justify-center">
-                    <nav class="flex gap-2">
-                        <button class="px-3 py-2 bg-gray-100 text-gray-600 rounded-lg">Previous</button>
-                        <button class="px-3 py-2 bg-blue-600 text-white rounded-lg">1</button>
-                        <button class="px-3 py-2 bg-gray-100 text-gray-600 rounded-lg">2</button>
-                        <button class="px-3 py-2 bg-gray-100 text-gray-600 rounded-lg">Next</button>
-                    </nav>
-                </div>
+                {% if page.pages > 1 %}
+                <nav class="mt-6 flex justify-center items-center gap-4">
+                    {% if page.has_prev %}
+                    <a href="{{ url_for('profile', page=page.prev_num) }}" class="px-3 py-2 bg-gray-100 text-gray-600 rounded-lg">Previous</a>
+                    {% endif %}
+                    <span class="text-gray-600">Page {{ page.page }} of {{ page.pages }}</span>
+                    {% if page.has_next %}
+                    <a href="{{ url_for('profile', page=page.next_num) }}" class="px-3 py-2 bg-gray-100 text-gray-600 rounded-lg">Next</a>
+                    {% endif %}
+                </nav>
                 {% endif %}
-            </div>
-
-            <!-- Learning Goals -->
-            <div class="bg-white rounded-xl shadow-lg p-6">
-                <h2 class="text-2xl font-bold text-gray-800 mb-6">My Learning Goals</h2>
-                <div class="space-y-4">
-                    <div class="border-l-4 border-green-500 pl-4 py-2">
-                        <div class="flex justify-between items-center">
-                            <div>
-                                <h3 class="font-bold text-gray-800">Complete Python Course</h3>
-                                <p class="text-sm text-gray-600">Target: December 30, 2026</p>
-                            </div>
-                            <div class="w-24">
-                                <div class="h-2 bg-gray-200 rounded-full">
-                                    <div class="h-full bg-green-500 rounded-full" style="width: 65%"></div>
-                                </div>
-                                <p class="text-xs text-gray-500 text-right">65%</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="border-l-4 border-blue-500 pl-4 py-2">
-                        <div class="flex justify-between items-center">
-                            <div>
-                                <h3 class="font-bold text-gray-800">Learn Machine Learning Basics</h3>
-                                <p class="text-sm text-gray-600">Target: January 15, 2026</p>
-                            </div>
-                            <div class="w-24">
-                                <div class="h-2 bg-gray-200 rounded-full">
-                                    <div class="h-full bg-blue-500 rounded-full" style="width: 30%"></div>
-                                </div>
-                                <p class="text-xs text-gray-500 text-right">30%</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <button class="mt-4 text-blue-600 hover:text-blue-800">
-                    <i class="fas fa-plus mr-1"></i> Add New Goal
-                </button>
             </div>
         </div>
 
-        <!-- Right Column: Settings & Stats -->
+        <!-- Right Column -->
         <div>
-            <!-- Settings -->
             <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
-                <h2 class="text-xl font-bold text-gray-800 mb-4">Settings</h2>
-                <div class="space-y-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="font-medium text-gray-800">Email Notifications</div>
-                            <div class="text-sm text-gray-600">Weekly learning updates</div>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" class="sr-only peer" checked>
-                            <div
-                                class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
-                            </div>
-                        </label>
+                <h2 class="text-xl font-bold text-gray-800 mb-4">Course Progress</h2>
+                {% for item in progress %}
+                <a href="{{ url_for('course_detail', course_id=item.id) }}" class="block mb-4">
+                    <div class="flex justify-between mb-1">
+                        <span class="text-gray-600">{{ item.title }}</span>
+                        <span class="font-medium">{{ item.percent }}%</span>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="font-medium text-gray-800">AI Recommendations</div>
-                            <div class="text-sm text-gray-600">Personalized course suggestions</div>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" class="sr-only peer" checked>
-                            <div
-                                class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
-                            </div>
-                        </label>
+                    <div class="h-2 bg-gray-200 rounded-full">
+                        <div class="h-full bg-green-500 rounded-full" style="width: {{ item.percent }}%"></div>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="font-medium text-gray-800">Dark Mode</div>
-                            <div class="text-sm text-gray-600">Switch to dark theme</div>
-                        </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" class="sr-only peer">
-                            <div
-                                class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600">
-                            </div>
-                        </label>
-                    </div>
-                </div>
+                </a>
+                {% else %}
+                <p class="text-gray-500">No modules completed yet.</p>
+                {% endfor %}
             </div>
 
-            <!-- Learning Stats -->
             <div class="bg-white rounded-xl shadow-lg p-6 mb-6">
-                <h2 class="text-xl font-bold text-gray-800 mb-4">Learning Statistics</h2>
-                <div class="space-y-4">
-                    <div>
-                        <div class="flex justify-between mb-1">
-                            <span class="text-gray-600">This Week</span>
-                            <span class="font-medium">8h 30m</span>
-                        </div>
-                        <div class="h-2 bg-gray-200 rounded-full">
-                            <div class="h-full bg-green-500 rounded-full" style="width: 70%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between mb-1">
-                            <span class="text-gray-600">This Month</span>
-                            <span class="font-medium">42h 15m</span>
-                        </div>
-                        <div class="h-2 bg-gray-200 rounded-full">
-                            <div class="h-full bg-blue-500 rounded-full" style="width: 85%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between mb-1">
-                            <span class="text-gray-600">Total</span>
-                            <span class="font-medium">156h</span>
-                        </div>
-                        <div class="h-2 bg-gray-200 rounded-full">
-                            <div class="h-full bg-purple-500 rounded-full" style="width: 60%"></div>
-                        </div>
-                    </div>
-                </div>
+                <h2 class="text-xl font-bold text-gray-800 mb-4">Recent Tests</h2>
+                {% for quiz in quizzes %}
+                <a href="{{ url_for('quiz', attempt_id=quiz.id) }}" class="flex justify-between py-1 text-gray-600 hover:text-blue-600">
+                    <span>{{ course_titles.get(quiz.course_id) }}{% if not quiz.module_index %} (final){% endif %}</span>
+                    <span class="font-medium">{{ quiz.score }}%</span>
+                </a>
+                {% else %}
+                <p class="text-gray-500">No tests taken yet.</p>
+                {% endfor %}
             </div>
 
             <!-- Quick Actions -->
@@ -257,6 +153,22 @@
                         <i class="fas fa-robot mr-3"></i>
                         <span>Ask AI Assistant</span>
                     </a>
+                    <a href="{{ url_for('resume_builder') }}"
+                        class="flex items-center p-3 bg-yellow-50 text-yellow-700 rounded-lg hover:bg-yellow-100 transition">
+                        <i class="fas fa-file-lines mr-3"></i>
+                        <span>Build a Resume</span>
+                    </a>
+                    <a href="{{ url_for('ai_logs') }}"
+                        class="flex items-center p-3 bg-gray-50 text-gray-700 rounded-lg hover:bg-gray-100 transition">
+                        <i class="fas fa-chart-line mr-3"></i>
+                        <span>AI Logs &amp; Scores</span>
+                    </a>
+                    {% if is_admin %}
+                    <a href="{{ url_for('inbox') }}" class="flex items-center p-3 bg-gray-50 text-gray-700 rounded-lg hover:bg-gray-100 transition">
+                        <i class="fas fa-inbox mr-3"></i>
+                        <span>Messages &amp; Subscribers</span>
+                    </a>
+                    {% endif %}
                     <a href="{{ url_for('courses') }}"
                         class="flex items-center p-3 bg-green-50 text-green-700 rounded-lg hover:bg-green-100 transition">
                         <i class="fas fa-graduation-cap mr-3"></i>
@@ -267,11 +179,6 @@
                         <i class="fas fa-book mr-3"></i>
                         <span>View Resources</span>
                     </a>
-                    <button
-                        class="w-full flex items-center p-3 bg-gray-50 text-gray-700 rounded-lg hover:bg-gray-100 transition">
-                        <i class="fas fa-download mr-3"></i>
-                        <span>Export Data</span>
-                    </button>
                 </div>
             </div>
         </div>
@@ -294,9 +201,6 @@
                     <button onclick="closeModal()"
                         class="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">
                         Close
-                    </button>
-                    <button class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
-                        <i class="fas fa-download mr-2"></i> Download
                     </button>
                 </div>
             </div>
@@ -328,10 +232,11 @@
                 if (!confirm('Are you sure you want to delete this saved plan?')) return;
 
                 const responseId = this.dataset.id;
-                const card = this.closest('.border');
+                const card = this.closest('.saved-card');
 
                 fetch(`/delete_response/${responseId}`, {
-                    method: 'DELETE'
+                    method: 'DELETE',
+                    headers: { 'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content }
                 })
                     .then(response => response.json())
                     .then(data => {
@@ -340,7 +245,7 @@
                             setTimeout(() => {
                                 card.remove();
                                 // Show message if no more responses
-                                if (!document.querySelector('.border')) {
+                                if (!document.querySelector('.saved-card')) {
                                     location.reload();
                                 }
                             }, 300);
@@ -348,21 +253,6 @@
                     });
             });
         });
-
-        // Dark mode toggle
-        const darkModeToggle = document.querySelector('input[type="checkbox"][value*="dark"]');
-        if (darkModeToggle) {
-            darkModeToggle.addEventListener('change', function () {
-                document.documentElement.classList.toggle('dark', this.checked);
-                localStorage.setItem('darkMode', this.checked);
-            });
-
-            // Check saved preference
-            if (localStorage.getItem('darkMode') === 'true') {
-                darkModeToggle.checked = true;
-                document.documentElement.classList.add('dark');
-            }
-        }
     });
 
     function closeModal() {
@@ -382,26 +272,4 @@
     document.head.appendChild(style);
 </script>
 
-<style>
-    .dark body {
-        background-color: #1a202c;
-        color: #cbd5e0;
-    }
-
-    .dark .bg-white {
-        background-color: #2d3748;
-    }
-
-    .dark .text-gray-800 {
-        color: #cbd5e0;
-    }
-
-    .dark .text-gray-600 {
-        color: #a0aec0;
-    }
-
-    .dark .border-gray-200 {
-        border-color: #4a5568;
-    }
-</style>
 {% endblock %}

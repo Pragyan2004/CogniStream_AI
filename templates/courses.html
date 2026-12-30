@@ -12,10 +12,22 @@
                 pre-structured courses for the most in-demand skills.</p>
         </div>
 
+        <div class="flex flex-wrap items-center justify-center gap-3 mb-10">
+            {% for value, label in [('all', 'All'), ('tech', 'Tech'), ('non-tech', 'Non-tech')] %}
+            <button type="button" data-filter="{{ value }}" aria-pressed="{{ 'true' if value == 'all' else 'false' }}"
+                class="course-filter px-5 py-2 rounded-full border border-slate-200 font-bold">{{ label }}</button>
+            {% endfor %}
+            <input type="search" id="courseSearch" placeholder="Search courses, e.g. SAP" aria-label="Search courses"
+                class="px-5 py-2 rounded-full border border-slate-200 w-full sm:w-72">
+        </div>
+        <p id="noCourses" class="hidden text-center text-slate-500 mb-10">No course matches. Try the AI Assistant below.</p>
+
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
             {% for course in courses %}
             <a href="{{ url_for('course_detail', course_id=course.id) }}"
-                class="group bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 block">
+                data-category="{{ course.category }}"
+                data-text="{{ (course.title ~ ' ' ~ course.description ~ ' ' ~ course.modules|map(attribute='title')|join(' '))|lower }}"
+                class="course-card-link group bg-white rounded-3xl p-8 border border-slate-100 shadow-sm hover:shadow-2xl hover:-translate-y-2 transition-all duration-300 block">
                 <div
                     class="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-4xl mb-6 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
                     {{ course.icon }}
@@ -52,4 +64,27 @@
         </div>
     </div>
 </div>
+<style>.course-filter[aria-pressed="true"] { background: #4f46e5; color: #fff; border-color: #4f46e5; }</style>
+<script>
+    const cards = [...document.querySelectorAll('.course-card-link')];
+    const search = document.getElementById('courseSearch');
+    let category = 'all';
+    function filterCourses() {
+        const words = search.value.trim().toLowerCase();
+        let shown = 0;
+        cards.forEach(card => {
+            const match = (category === 'all' || card.dataset.category === category) && card.dataset.text.includes(words);
+            card.classList.toggle('hidden', !match);
+            card.classList.toggle('block', match);
+            shown += match;
+        });
+        document.getElementById('noCourses').classList.toggle('hidden', shown > 0);
+    }
+    search.addEventListener('input', filterCourses);
+    document.querySelectorAll('.course-filter').forEach(button => button.addEventListener('click', () => {
+        category = button.dataset.filter;
+        document.querySelectorAll('.course-filter').forEach(b => b.setAttribute('aria-pressed', b === button));
+        filterCourses();
+    }));
+</script>
 {% endblock %}

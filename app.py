@@ -1,272 +1,313 @@
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
-from flask_sqlalchemy import SQLAlchemy
-from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
-from groq import Groq
-import asyncio
 import os
-from dotenv import load_dotenv
-import markdown
-from datetime import datetime
-import json
+import re
+import secrets
+from urllib.parse import urlsplit
 
-# Load environment variables
+import nh3
+from dotenv import load_dotenv
+from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask_compress import Compress
+from flask_login import LoginManager, current_user, login_required, login_user, logout_user
+from flask_wtf.csrf import CSRFError, CSRFProtect
+from werkzeug.security import check_password_hash, generate_password_hash
+
+import features
+import security
+from ai import evals, graphs, llm
+from courses import COURSES_DATA
+from models import ContactMessage, QuizAttempt, SavedResponse, Subscriber, TutorMessage, User, db
+from services import completed_modules, mark_module_complete, rate_limited, render_markdown
+
 load_dotenv()
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'your-secret-key-here')
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///learning.db'
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-# Initialize extensions
-db = SQLAlchemy(app)
+secret_key = os.getenv("SECRET_KEY")
+if not secret_key:
+    secret_key = secrets.token_hex(32)
+    app.logger.warning("SECRET_KEY is not set: using a temporary one, so logins end on restart.")
+app.config["SECRET_KEY"] = secret_key
+app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "sqlite:///learning.db")
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+MAX_TOPIC_LENGTH = 200
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # resume uploads
+
+security.init_app(app)
+Compress(app)
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000  # asset URLs carry a version, see below
+db.init_app(app)
+csrf = CSRFProtect(app)
 login_manager = LoginManager(app)
-login_manager.login_view = 'login'
+login_manager.login_view = "login"
+login_manager.login_message_category = "error"
 
-# Database Models
-class User(UserMixin, db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
-    email = db.Column(db.String(120), unique=True, nullable=False)
-    password = db.Column(db.String(200), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    saved_responses = db.relationship('SavedResponse', backref='user', lazy=True)
-
-class SavedResponse(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    topic = db.Column(db.String(200), nullable=False)
-    response_type = db.Column(db.String(50), nullable=False)
-    content = db.Column(db.Text, nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-
-class CourseProgress(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    course_id = db.Column(db.String(50), nullable=False)
-    progress = db.Column(db.Integer, default=0)
-    last_accessed = db.Column(db.DateTime, default=datetime.utcnow)
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
-# Groq Client
-def get_groq_client(api_key):
-    return Groq(api_key=api_key)
-
-async def ask_groq(prompt: str, api_key: str, model="llama-3.3-70b-versatile") -> str:
-    try:
-        client = get_groq_client(api_key)
-        response = client.chat.completions.create(
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are a helpful AI teaching assistant. Reply in Markdown format with well-structured sections, code examples when appropriate, and learning tips."
-                },
-                {"role": "user", "content": prompt}
-            ],
-            model=model,
-            temperature=0.7,
-            max_tokens=2000
-        )
-        return response.choices[0].message.content
-    except Exception as e:
-        return f"Error: {str(e)}"
-
-async def run_agents(topic, api_key, user_id=None):
-    prompts = {
-        "professor": f"Create a comprehensive knowledge base on '{topic}' including:\n1. Key concepts and definitions\n2. Fundamental principles\n3. Real-world applications\n4. Common misconceptions\n5. Future trends\nFormat in Markdown with headings, bullet points, and examples.",
-        "advisor": f"Design a structured learning roadmap for '{topic}' covering:\n1. Beginner level (0-3 months)\n2. Intermediate level (3-6 months)\n3. Advanced level (6-12 months)\n4. Expert level (12+ months)\nInclude time estimates, prerequisites, and milestone projects.",
-        "librarian": f"Curate learning resources for '{topic}' in this format:\n## 📚 Books\n- [Title] by Author (Year) - Description\n\n## 🎥 Video Courses\n- [Course Name] on Platform - Description\n\n## 📄 Documentation\n- [Resource Name] - Description\n\n## 🚀 Projects\n- [Project Idea] - Skills practiced",
-        "assistant": f"Create interactive learning materials for '{topic}':\n## Practice Exercises\n1. Basic exercises with solutions\n2. Intermediate challenges\n3. Advanced problems\n\n## Projects\n1. Beginner project with requirements\n2. Intermediate project\n3. Advanced real-world application\n\nInclude code snippets where applicable."
-    }
-    
-    tasks = [ask_groq(prompts[role], api_key) for role in prompts]
-    raw_responses = await asyncio.gather(*tasks)
-
-    responses = {}
-    for role, markdown_text in zip(prompts.keys(), raw_responses):
-        html = markdown.markdown(
-            markdown_text,
-            extensions=["fenced_code", "nl2br", "tables", "sane_lists", "codehilite"]
-        )
-        responses[role] = html
-        
-        # Save response to database if user is logged in
-        if user_id:
-            saved_response = SavedResponse(
-                user_id=user_id,
-                topic=topic,
-                response_type=role,
-                content=html
-            )
-            db.session.add(saved_response)
-    
-    if user_id:
-        db.session.commit()
-    
-    return responses
-
-COURSES_DATA = {
-    "python": {
-        "title": "Python Programming",
-        "description": "Master the world's most popular programming language. From basic syntax to advanced AI libraries.",
-        "duration": "3 months",
-        "level": "Beginner",
-        "icon": "🐍",
-        "modules": [
-            {"title": "Python Basics", "duration": "2 weeks", "video_id": "kqtD5dpn9C8", "external_url": "https://docs.python.org/3/tutorial/index.html"},
-            {"title": "Data Structures", "duration": "3 weeks", "video_id": "8hly31xKli0", "external_url": "https://realpython.com/python-data-structures/"},
-            {"title": "OOP in Python", "duration": "2 weeks", "video_id": "Ej_02ICOIgs", "external_url": "https://realpython.com/python3-object-oriented-programming/"},
-            {"title": "Web Development with Flask", "duration": "3 weeks", "video_id": "Z1RJmh_OqeA", "external_url": "https://flask.palletsprojects.com/en/stable/tutorial/"},
-            {"title": "Data Analysis", "duration": "2 weeks", "video_id": "r-uOLxNrNk8", "external_url": "https://pandas.pydata.org/docs/getting_started/index.html"}
-        ]
-    },
-    "webdev": {
-        "title": "Web Development",
-        "description": "Learn to build modern, responsive websites using HTML, CSS, JavaScript, and professional frameworks.",
-        "duration": "4 months",
-        "level": "Intermediate",
-        "icon": "🌐",
-        "modules": [
-            {"title": "HTML5 & Semantic Web", "duration": "2 weeks", "video_id": "UB1O30fS-EE", "external_url": "https://developer.mozilla.org/en-US/docs/Learn/HTML"},
-            {"title": "CSS3 & Modern Layouts", "duration": "3 weeks", "video_id": "yfoY53QXEnI", "external_url": "https://developer.mozilla.org/en-US/docs/Learn/CSS"},
-            {"title": "JavaScript Fundamentals", "duration": "4 weeks", "video_id": "hdI2bqOjy3c", "external_url": "https://javascript.info/"},
-            {"title": "React.js Framework", "duration": "4 weeks", "video_id": "w7ejDZ8SWv8", "external_url": "https://react.dev/learn"},
-            {"title": "Backend Integration", "duration": "3 weeks", "video_id": "vjf774gz1L0", "external_url": "https://nodejs.org/en/learn/getting-started/introduction-to-nodejs"}
-        ]
-    },
-    "ml": {
-        "title": "Machine Learning",
-        "description": "Dive deep into the world of Artificial Intelligence and build predictive models using real-world data.",
-        "duration": "6 months",
-        "level": "Advanced",
-        "icon": "🤖",
-        "modules": [
-            {"title": "Mathematics for ML", "duration": "4 weeks", "video_id": "K73W8N08Pzo", "external_url": "https://mml-book.github.io/"},
-            {"title": "Supervised Learning", "duration": "5 weeks", "video_id": "7eh4d6sabA0", "external_url": "https://scikit-learn.org/stable/supervised_learning.html"},
-            {"title": "Unsupervised Learning", "duration": "4 weeks", "video_id": "j9Wp-oXp_Hk", "external_url": "https://scikit-learn.org/stable/unsupervised_learning.html"},
-            {"title": "Deep Learning & Neural Networks", "duration": "6 weeks", "video_id": "aircAruvnKk", "external_url": "https://www.tensorflow.org/tutorials"},
-            {"title": "MLOps & Deployment", "duration": "5 weeks", "video_id": "O3h7CAdYn78", "external_url": "https://ml-ops.org/"}
-        ]
-    },
-    "data-science": {
-        "title": "Data Science",
-        "description": "Extract insights from complex data and master the tools used by professional data scientists.",
-        "duration": "5 months",
-        "level": "Intermediate",
-        "icon": "📊",
-        "modules": [
-            {"title": "Statistical Analysis", "duration": "4 weeks", "video_id": "0K99qV6IPh8", "external_url": "https://onlinestatbook.com/2/index.html"},
-            {"title": "Data Visualization", "duration": "3 weeks", "video_id": "673_A4-lRCA", "external_url": "https://seaborn.pydata.org/tutorial.html"},
-            {"title": "SQL & Big Data", "duration": "4 weeks", "video_id": "HXV3zeQKqGY", "external_url": "https://sqlbolt.com/"},
-            {"title": "Predictive Modeling", "duration": "5 weeks", "video_id": "Wngoqn7JAdE", "external_url": "https://machinelearningmastery.com/predictive-modeling/ "},
-            {"title": "Data Science Capstone", "duration": "4 weeks", "video_id": "i2G_m9G2Fos", "external_url": "https://www.kaggle.com/learn/overview"}
-        ]
-    },
-    "cybersecurity": {
-        "title": "Cybersecurity",
-        "description": "Protect systems and networks from digital attacks and become an information security expert.",
-        "duration": "4 months",
-        "level": "Advanced",
-        "icon": "🔒",
-        "modules": [
-            {"title": "Network Security", "duration": "3 weeks", "video_id": "U_W3_v6shY8", "external_url": "https://www.comptia.org/content/guides/what-is-network-security"},
-            {"title": "Ethical Hacking", "duration": "4 weeks", "video_id": "fNzpcB7ODxQ", "external_url": "https://www.eccouncil.org/cybersecurity-exchange/ethical-hacking/what-is-ethical-hacking/"},
-            {"title": "Cryptography", "duration": "3 weeks", "video_id": "jhXCTbFnK8o", "external_url": "https://www.tutorialspoint.com/cryptography/index.htm"},
-            {"title": "Incident Response", "duration": "3 weeks", "video_id": "f62H3S9W4S0", "external_url": "https://csrc.nist.gov/publications/detail/sp/800-61/rev-2/final"},
-            {"title": "Cloud Security", "duration": "3 weeks", "video_id": "jRE9N2B0t80", "external_url": "https://www.cloudflare.com/learning/cloud/what-is-cloud-security/"}
-        ]
-    },
-    "blockchain": {
-        "title": "Blockchain Development",
-        "description": "Build decentralized applications and master the substrate of the future internet.",
-        "duration": "5 months",
-        "level": "Advanced",
-        "icon": "⛓️",
-        "modules": [
-            {"title": "Blockchain Fundamentals", "duration": "3 weeks", "video_id": "gyMwXuJrbJQ", "external_url": "https://ethereum.org/en/learn/"},
-            {"title": "Smart Contracts (Solidity)", "duration": "5 weeks", "video_id": "M576WGiDBdQ", "external_url": "https://docs.soliditylang.org/"},
-            {"title": "Web3 Integration", "duration": "4 weeks", "video_id": "pDSidvi1n6A", "external_url": "https://docs.ethers.org/v6/"},
-            {"title": "DApp Development", "duration": "4 weeks", "video_id": "va6_7YfAatU", "external_url": "https://trufflesuite.com/docs/"},
-            {"title": "Governance & DAOs", "duration": "4 weeks", "video_id": "YvIsSreV13s", "external_url": "https://dao-stack.readthedocs.io/en/latest/"}
-        ]
-    }
-}
 
 # Routes
 @app.route("/")
 def index():
     return render_template("index.html")
 
+
 @app.route("/courses")
+@login_required
 def courses():
     available_courses = [{"id": k, **v} for k, v in COURSES_DATA.items()]
     return render_template("courses.html", courses=available_courses)
 
+
 @app.route("/course/<course_id>")
+@login_required
 def course_detail(course_id):
     course = COURSES_DATA.get(course_id)
     if not course:
         flash("Course not found.", "error")
-        return redirect(url_for('courses'))
-    return render_template("course_detail.html", course=course, course_id=course_id)
+        return redirect(url_for("courses"))
+    history = (TutorMessage.query.filter_by(user_id=current_user.id, course_id=course_id)
+               .order_by(TutorMessage.id).all())
+    chat = [(m.role, render_markdown(m.content) if m.role == "assistant" else m.content) for m in history]
+    best = {}
+    for attempt in QuizAttempt.query.filter_by(user_id=current_user.id, course_id=course_id):
+        if attempt.score is not None:
+            best[attempt.module_index] = max(attempt.score, best.get(attempt.module_index, 0))
+    return render_template("course_detail.html", course=course, course_id=course_id,
+                           completed=completed_modules(course_id), chat=chat, best=best)
+
+
+@app.route("/course/<course_id>/module/<int:module_index>/complete", methods=["POST"])
+@login_required
+def complete_module(course_id, module_index):
+    course = COURSES_DATA.get(course_id)
+    if not course or not 1 <= module_index <= len(course["modules"]):
+        abort(404)
+    mark_module_complete(course_id, module_index)
+    return jsonify({"success": True})
+
 
 @app.route("/learn", methods=["GET", "POST"])
+@login_required
 def learn():
-    if request.method == "POST":
-        topic = request.form.get("topic")
-        api_key = os.getenv("GROQ_API_KEY")
-        
-        if not topic or not api_key:
-            flash("Please enter a topic and ensure GROQ_API_KEY is set.", "error")
-            return redirect(url_for("learn"))
-        
-        user_id = current_user.id if current_user.is_authenticated else None
-        
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        responses = loop.run_until_complete(run_agents(topic, api_key, user_id))
-        
-        return render_template("learn.html", topic=topic, responses=responses)
-    
-    return render_template("learn.html")
+    if request.method == "GET":
+        return render_template("learn.html", topic=request.args.get("topic", "")[:MAX_TOPIC_LENGTH])
 
+    topic = request.form.get("topic", "").strip()
+    if not topic or len(topic) > MAX_TOPIC_LENGTH:
+        flash(f"Please enter a topic of up to {MAX_TOPIC_LENGTH} characters.", "error")
+        return redirect(url_for("learn"))
+    if rate_limited():
+        flash("Too many requests. Please wait a minute and try again.", "error")
+        return render_template("learn.html", topic=topic), 429
+
+    user_id = current_user.id
+    try:
+        with llm.traced("study-pack", user_id) as (trace_id, config):
+            sections = graphs.study_pack(topic, config)
+    except llm.AIError as error:
+        flash(str(error), "error")
+        return render_template("learn.html", topic=topic), 502
+
+    responses = {role: render_markdown(text or "This section could not be written just now. Please try again.")
+                 for role, text in sections.items()}
+    sections = {role: text for role, text in sections.items() if text}
+    for role in sections:
+        db.session.add(SavedResponse(user_id=user_id, topic=topic, response_type=role, content=responses[role]))
+    db.session.commit()
+    combined = "\n\n".join(f"{role}: {text[:2500]}" for role, text in sections.items())
+    evals.score_later(app, trace_id, f"Teach me about {topic}", combined)
+
+    return render_template("learn.html", topic=topic, responses=responses)
+
+
+def safe_next_url():
+    """Only follow ?next= when it points back into this site."""
+    target = request.args.get("next", "")
+    parts = urlsplit(target.replace("\\", "/"))
+    if target.startswith("/") and not parts.scheme and not parts.netloc:
+        return target
+    return url_for("profile")
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for("profile"))
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        problem = security.password_problem(password, username, email)
+        if rate_limited():
+            flash("Too many requests. Please wait a minute and try again.", "error")
+        elif not 3 <= len(username) <= 80 or not valid_email(email):
+            flash("Enter a username of 3 to 80 characters and a valid email address.", "error")
+        elif problem:
+            flash(problem, "error")
+        elif User.query.filter((User.username == username) | (User.email == email)).first():
+            flash("That username or email is already registered.", "error")
+        else:
+            user = User(username=username, email=email, password=generate_password_hash(password))
+            db.session.add(user)
+            db.session.commit()
+            session.clear()
+            login_user(user)
+            flash("Welcome to CogniStream AI!", "success")
+            return redirect(safe_next_url())
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for("profile"))
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        if security.login_blocked(email):
+            flash("Too many failed attempts. Please wait 15 minutes and try again.", "error")
+            return render_template("login.html"), 429
+        user = User.query.filter_by(email=email).first()
+        if user and check_password_hash(user.password, request.form.get("password", "")):
+            session.clear()
+            login_user(user)
+            return redirect(safe_next_url())
+        security.record_failed_login(email)
+        flash("Wrong email or password.", "error")
+    return render_template("login.html")
+
+
+@app.route("/logout", methods=["POST"])
+@login_required
+def logout():
+    logout_user()
+    session.clear()
+    return redirect(url_for("index"))
+
+
+# A link is shown only when its address is set.
 SOCIAL_LINKS = {
-    "twitter": "https://twitter.com/cognistream_ai",
-    "github": "https://github.com/cognistream-ai",
-    "discord": "https://discord.gg/cognistream",
-    "linkedin": "https://linkedin.com/company/cognistream-ai"
+    "github": os.getenv("GITHUB_URL", "https://github.com/Pragyan2004/CogniStream_AI"),
+    "twitter": os.getenv("TWITTER_URL"),
+    "discord": os.getenv("DISCORD_URL"),
+    "linkedin": os.getenv("LINKEDIN_URL"),
 }
+
 
 @app.context_processor
 def inject_social_links():
     return dict(social_links=SOCIAL_LINKS)
 
+
 @app.route("/resources")
+@login_required
 def resources():
     resources_list = [
         {"title": "FreeCodeCamp", "type": "Platform", "url": "https://freecodecamp.org", "desc": "Thousands of hours of free coding tutorials and certifications."},
         {"title": "Coursera", "type": "Platform", "url": "https://coursera.org", "desc": "Online courses from top universities and industry leaders."},
         {"title": "MDN Web Docs", "type": "Documentation", "url": "https://developer.mozilla.org", "desc": "The definitive resource for web platform technologies."},
         {"title": "PyTorch Tutorials", "type": "Documentation", "url": "https://pytorch.org/tutorials/", "desc": "Official tutorials for mastering deep learning with PyTorch."},
+        {"title": "Salesforce Trailhead", "type": "Platform", "url": "https://trailhead.salesforce.com", "desc": "Free guided Salesforce training with hands-on practice orgs."},
+        {"title": "SAP Learning", "type": "Platform", "url": "https://learning.sap.com", "desc": "SAP's own free learning journeys."},
+        {"title": "AWS Skill Builder", "type": "Platform", "url": "https://skillbuilder.aws", "desc": "Free cloud courses from AWS."},
+        {"title": "Microsoft Learn", "type": "Documentation", "url": "https://learn.microsoft.com/en-us/training/", "desc": "Free paths for Azure, Power BI and more."},
+        {"title": "Google Skillshop", "type": "Platform", "url": "https://skillshop.withgoogle.com", "desc": "Free training for Google Ads, Analytics and more."},
+        {"title": "OpenStax", "type": "Documentation", "url": "https://openstax.org/subjects/business", "desc": "Free peer-reviewed business and finance textbooks."},
     ]
     community_video = {"video_id": "aircAruvnKk", "title": "Inside our AI Community"}
     return render_template("resources.html", resources=resources_list, community_video=community_video)
 
+
 @app.route("/profile")
 @login_required
 def profile():
-    saved_responses = SavedResponse.query.filter_by(user_id=current_user.id).order_by(SavedResponse.created_at.desc()).limit(10).all()
-    return render_template("profile.html", saved_responses=saved_responses)
+    query = SavedResponse.query.filter_by(user_id=current_user.id)
+    page = query.order_by(SavedResponse.created_at.desc(), SavedResponse.id.desc()).paginate(
+        page=request.args.get("page", 1, type=int), per_page=8, error_out=False
+    )
+    progress = []
+    for course_id, course in COURSES_DATA.items():
+        done = len(completed_modules(course_id))
+        if done:
+            percent = round(100 * done / len(course["modules"]))
+            progress.append({"id": course_id, "title": course["title"], "percent": percent, "done": done})
+    quizzes = (QuizAttempt.query.filter(QuizAttempt.user_id == current_user.id, QuizAttempt.score.isnot(None))
+               .order_by(QuizAttempt.id.desc()).limit(5).all())
+    return render_template(
+        "profile.html",
+        quizzes=quizzes,
+        course_titles={course_id: course["title"] for course_id, course in COURSES_DATA.items()},
+        page=page,
+        progress=progress,
+        modules_done=sum(item["done"] for item in progress),
+        topic_count=query.with_entities(SavedResponse.topic).distinct().count(),
+    )
+
+
+def own_response_or_404(response_id):
+    return SavedResponse.query.filter_by(id=response_id, user_id=current_user.id).first_or_404()
+
+
+@app.route("/get_response/<int:response_id>")
+@login_required
+def get_response(response_id):
+    saved = own_response_or_404(response_id)
+    # Cleaned again for rows saved before sanitising was added.
+    return jsonify({"success": True, "topic": saved.topic, "content": nh3.clean(saved.content)})
+
+
+@app.route("/delete_response/<int:response_id>", methods=["DELETE"])
+@login_required
+def delete_response(response_id):
+    db.session.delete(own_response_or_404(response_id))
+    db.session.commit()
+    return jsonify({"success": True})
+
 
 @app.route("/about")
 def about():
     return render_template("about.html")
 
-@app.route("/contact")
+def valid_email(email):
+    return len(email) <= 120 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) is not None
+
+
+@app.route("/contact", methods=["GET", "POST"])
 def contact():
-    return render_template("contact.html")
+    if request.method == "GET":
+        return render_template("contact.html")
+    form = {key: request.form.get(key, "").strip() for key in
+            ("first_name", "last_name", "email", "subject", "message")}
+    if not form["first_name"] or not valid_email(form["email"]) or not 1 <= len(form["message"]) <= 2000:
+        flash("Enter your name, a valid email and a message of up to 2000 characters.", "error")
+        return render_template("contact.html"), 400
+    if rate_limited():
+        flash("Too many requests. Please wait a minute and try again.", "error")
+        return render_template("contact.html"), 429
+    db.session.add(ContactMessage(
+        name=f"{form['first_name']} {form['last_name']}"[:170], email=form["email"],
+        subject=form["subject"][:80], message=form["message"],
+    ))
+    db.session.commit()
+    flash("Thanks, your message was received.", "success")
+    return redirect(url_for("contact"))
+
+
+@app.route("/subscribe", methods=["POST"])
+def subscribe():
+    email = request.form.get("email", "").strip().lower()
+    if not valid_email(email) or rate_limited():
+        flash("Please enter a valid email address and try again.", "error")
+    else:
+        if not Subscriber.query.filter_by(email=email).first():
+            db.session.add(Subscriber(email=email))
+            db.session.commit()
+        flash("You are subscribed.", "success")
+    return redirect(url_for("index"))
+
 
 @app.route("/privacy")
 def privacy():
@@ -280,38 +321,41 @@ def terms():
 def faq():
     return render_template("faq.html")
 
-@app.route("/save_response", methods=["POST"])
-@login_required
-def save_response():
-    data = request.json
-    response = SavedResponse(
-        user_id=current_user.id,
-        topic=data['topic'],
-        response_type=data['type'],
-        content=data['content']
-    )
-    db.session.add(response)
-    db.session.commit()
-    return jsonify({"success": True})
+@app.url_defaults
+def version_static_files(endpoint, values):
+    """Changed files get a new URL, so browsers can cache them for a long time."""
+    if endpoint == "static" and "filename" in values:
+        path = os.path.join(app.static_folder, values["filename"])
+        if os.path.exists(path):
+            values["v"] = int(os.path.getmtime(path))
 
-@app.route("/api/generate", methods=["POST"])
-def api_generate():
-    data = request.json
-    topic = data.get("topic")
-    api_key = os.getenv("GROQ_API_KEY")
-    
-    if not topic:
-        return jsonify({"error": "Topic required"}), 400
-    
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    responses = loop.run_until_complete(run_agents(topic, api_key))
-    
-    return jsonify(responses)
+
+features.register(app)
+
+ERRORS = {
+    404: ("Page not found", "That page does not exist, or it belongs to someone else."),
+    413: ("File too large", "Uploads can be up to 2 MB. Please choose a smaller PDF."),
+    500: ("Something went wrong", "The problem is on our side. Please try again."),
+}
+
+
+def error_page(code, title, message):
+    if request.path.startswith("/api/") or request.is_json:
+        return jsonify({"error": message}), code
+    return render_template("error.html", title=title, message=message), code
+
+
+for status in ERRORS:
+    app.register_error_handler(status, lambda error, code=status: error_page(code, *ERRORS[code]))
+
+
+@app.errorhandler(CSRFError)
+def expired_form(error):
+    return error_page(400, "This page has expired", "Go back, reload the page and send it again.")
 
 # Create database tables
 with app.app_context():
     db.create_all()
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.getenv("FLASK_DEBUG") == "1", port=int(os.getenv("PORT", "5000")))

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}AI Resume Builder - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 py-12">
+    <h1 class="text-4xl font-extrabold mb-2">AI Resume <span class="gradient-text">Builder</span></h1>
+    <p class="text-slate-500 mb-8">The AI drafts, reviews and improves your resume from the facts you give. Name, email and phone are added afterwards and are not sent to the AI.</p>
+
+    {% if resumes %}
+    <div class="bg-white rounded-2xl p-6 shadow mb-8">
+        <h2 class="font-bold text-lg mb-3">Your resumes</h2>
+        {% for item in resumes %}
+        <a href="{{ url_for('view_resume', resume_id=item.id) }}" class="flex justify-between py-1 hover:text-indigo-600">
+            <span>{{ item.target_role }} &middot; {{ item.created_at.strftime('%b %d, %Y') }}</span>
+            <span class="font-bold">{{ item.score }}/100</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form id="resumeForm" method="POST" enctype="multipart/form-data" class="bg-white rounded-3xl p-8 shadow-xl space-y-5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% set box = 'w-full mt-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500' %}
+        <div class="grid md:grid-cols-2 gap-4">
+            {% for name, label, required in [('full_name', 'Full name', true), ('email', 'Email', false), ('phone', 'Phone', false), ('links', 'LinkedIn / GitHub', false)] %}
+            <label class="block"><span class="font-bold text-sm">{{ label }}</span>
+                <input name="{{ name }}" value="{{ request.form.get(name, '') }}" class="{{ box }}" {% if required %}required{% endif %}></label>
+            {% endfor %}
+        </div>
+        <label class="block"><span class="font-bold text-sm">Target role</span>
+            <input name="target_role" value="{{ request.form.get('target_role', '') }}" maxlength="120" required placeholder="e.g. Junior Python Developer" class="{{ box }}"></label>
+        <label class="block"><span class="font-bold text-sm">Job description (optional)</span>
+            <textarea name="job_description" rows="3" class="{{ box }}">{{ request.form.get('job_description', '') }}</textarea></label>
+        {% for name, label in fields.items() %}
+        <label class="block"><span class="font-bold text-sm">{{ label }}</span>
+            <textarea name="{{ name }}" rows="3" class="{{ box }}">{{ request.form.get(name, '') }}</textarea></label>
+        {% endfor %}
+        <label class="block"><span class="font-bold text-sm">Or upload your current resume (PDF, up to 2 MB)</span>
+            <input type="file" name="old_resume" accept="application/pdf" class="{{ box }}"></label>
+        <button type="submit" class="w-full btn-primary text-white font-bold py-4 rounded-xl">Build my resume</button>
+    </form>
+</div>
+<script>
+    document.getElementById('resumeForm').addEventListener('submit', function () {
+        const button = this.querySelector('button');
+        button.disabled = true;
+        button.textContent = 'Writing and reviewing, this can take a minute...';
+    });
+</script>
+{% endblock %}

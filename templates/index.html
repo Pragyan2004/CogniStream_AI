@@ -7,13 +7,13 @@
 <div class="relative min-h-[90vh] flex items-center overflow-hidden pt-10">
     <!-- Animated background elements -->
     <div
-        class="absolute top-20 left-10 w-72 h-72 bg-indigo-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob">
+        class="absolute top-20 left-10 w-72 h-72 bg-indigo-400 rounded-full glow opacity-20">
     </div>
     <div
-        class="absolute top-40 right-10 w-72 h-72 bg-emerald-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-2000">
+        class="absolute top-40 right-10 w-72 h-72 bg-emerald-400 rounded-full glow opacity-20">
     </div>
     <div
-        class="absolute -bottom-20 left-1/2 w-72 h-72 bg-purple-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-4000">
+        class="absolute -bottom-20 left-1/2 w-72 h-72 bg-purple-400 rounded-full glow opacity-20">
     </div>
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full">
@@ -65,7 +65,7 @@
             <div class="relative lg:block hidden">
                 <div
                     class="relative z-10 bg-white p-4 rounded-[2.5rem] shadow-2xl border border-slate-100 transform -rotate-3 hover:rotate-0 transition-transform duration-500">
-                    <img src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=800"
+                    <img fetchpriority="high" width="800" height="533" src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&q=80&w=800"
                         alt="Cyberpunk learning interface" class="rounded-[2rem] w-full shadow-inner">
                     <!-- Glass floating card -->
                     <div
@@ -162,7 +162,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="relative bg-slate-900 rounded-[3rem] p-12 md:p-24 overflow-hidden text-center">
             <!-- Background glow -->
-            <div class="absolute -top-1/2 -left-1/2 w-full h-full bg-indigo-500/20 blur-[120px]"></div>
+            <div class="absolute -top-1/2 -left-1/2 w-full h-full glow-indigo"></div>
 
             <div class="relative z-10 space-y-8">
                 <h2 class="text-4xl md:text-5xl font-extrabold text-white">Join the Learning Revolution</h2>
@@ -182,34 +182,13 @@
 </section>
 
 <style>
-    @keyframes blob {
-        0% {
-            transform: translate(0px, 0px) scale(1);
-        }
-
-        33% {
-            transform: translate(30px, -50px) scale(1.1);
-        }
-
-        66% {
-            transform: translate(-20px, 20px) scale(0.9);
-        }
-
-        100% {
-            transform: translate(0px, 0px) scale(1);
-        }
+    .glow {
+        -webkit-mask-image: radial-gradient(closest-side, #000, transparent);
+        mask-image: radial-gradient(closest-side, #000, transparent);
     }
 
-    .animate-blob {
-        animation: blob 7s infinite;
-    }
-
-    .animation-delay-2000 {
-        animation-delay: 2s;
-    }
-
-    .animation-delay-4000 {
-        animation-delay: 4s;
+    .glow-indigo {
+        background: radial-gradient(closest-side, rgba(99, 102, 241, 0.35), transparent);
     }
 
     @keyframes float {

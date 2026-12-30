@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Skill Check - CogniStream AI{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 py-12">
+    <h1 class="text-4xl font-extrabold mb-2">AI <span class="gradient-text">Skill Check</span></h1>
+    <p class="text-slate-500 mb-8">Answer five questions in your own words. AI marks them and gives you a scorecard.</p>
+    <form method="POST" class="bg-white rounded-3xl p-8 shadow-xl space-y-5 busy-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="block"><span class="font-bold text-sm">Subject or job role</span>
+            <input name="subject" value="{{ subject }}" list="subjects" maxlength="200" required placeholder="e.g. Salesforce Admin, SAP FICO, HR interview"
+                class="w-full mt-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl"></label>
+        <datalist id="subjects">{% for name in courses %}<option value="{{ name }}">{% endfor %}</datalist>
+        <label class="block"><span class="font-bold text-sm">Level</span>
+            <select name="level" class="w-full mt-1 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl">
+                {% for level in levels %}<option>{{ level }}</option>{% endfor %}
+            </select></label>
+        <button type="submit" class="w-full btn-primary text-white font-bold py-4 rounded-xl">Ask me questions</button>
+    </form>
+    {% if past %}
+    <div class="bg-white rounded-2xl p-6 shadow mt-8">
+        <h2 class="font-bold text-lg mb-3">Your scorecards</h2>
+        {% for item in past %}
+        <a href="{{ url_for('scorecard', assessment_id=item.id) }}" class="flex justify-between gap-4 py-1 hover:text-indigo-600">
+            <span>{{ item.subject }} &middot; {{ item.level }}</span>
+            <span class="font-bold">{{ item.score ~ '%' if item.score is not none else 'not submitted' }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
